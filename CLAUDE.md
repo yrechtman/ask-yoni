@@ -4,7 +4,7 @@ Operational notes for Claude Code sessions on this repo. User-facing README is i
 
 ## What this is
 
-Public MCP server (`https://yoni.fyi/mcp`) that does semantic search over Yoni Rechtman's newsletter [99% Derisible](https://99d.substack.com). One Substack issue → many sections → many chunks → pgvector. Section-level retrieval so searches find the right *idea*, not the whole issue.
+Public MCP server (`https://askyoni.fyi/mcp`) that does semantic search over Yoni Rechtman's newsletter [99% Derisible](https://99d.substack.com). One Substack issue → many sections → many chunks → pgvector. Section-level retrieval so searches find the right *idea*, not the whole issue.
 
 ## Stack
 
@@ -38,7 +38,9 @@ ask-yoni/
 │   ├── search_local.py            # dev: cosine search against data/chunks.jsonl (pre-DB)
 │   ├── test_mcp.py                # end-to-end MCP client test against http://127.0.0.1:8091/mcp
 │   ├── ask-yoni.service           # systemd unit (installs to /etc/systemd/system/)
-│   ├── nginx-ask-yoni.conf        # full TLS server block for yoni.fyi
+│   ├── nginx-ask-yoni.conf        # yoni.fyi personal site and legacy MCP route
+│   ├── nginx-askyoni-fyi.conf     # canonical Ask Yoni HTTPS host
+│   ├── nginx-ask-yoni-mcp.conf    # shared MCP proxy settings
 │   ├── nginx-ask-yoni-bootstrap.conf  # HTTP-only stub for certbot --webroot first run
 │   └── nginx-ratelimit-ask-yoni.conf  # http{}-level limit_req_zone (drops in /etc/nginx/conf.d/)
 ├── raw-export/              # Substack export zip, gitignored — input for initial backfill only
@@ -95,12 +97,16 @@ The DB lives in a shared Managed Postgres cluster I run for other personal infra
 
 ## Droplet
 
-- Host alias: **`slow-claude-core`** (in `~/.ssh/config` on the Mac)
-- Public IP: **`165.232.150.244`**
+- Host: **`crm-worker`**, public IP **`104.236.71.200`**
+- SSH from the Mac: `ssh -i ~/.ssh/crm-worker root@104.236.71.200`
 - Project path: **`/root/ask-yoni-local`**
 - systemd unit: **`ask-yoni.service`** — `uvicorn app.server:app --host 127.0.0.1 --port 8091`
 - Logs: `/root/ask-yoni-local/logs/{server.log, sync-YYYY-MM.log}`
 - Deploy key on droplet: `/root/.ssh/id_ed25519` (registered against `yrechtman/ask-yoni`)
+
+Both `askyoni.fyi/mcp` and `yoni.fyi/mcp` proxy to the same running MCP service. Keep the legacy route direct so existing sessions and installations can use it without following a redirect. The browser setup page advertises `https://askyoni.fyi/mcp`.
+
+Install the two virtual host files from `scripts/` in `/etc/nginx/sites-available/` and link them from `sites-enabled/`. Install `nginx-ask-yoni-mcp.conf` as `/etc/nginx/snippets/ask-yoni-mcp.conf`. Existing certificates are managed by Certbot with the HTTP webroot `/var/www/html`. Run `nginx -t` before reloading. The legacy host proxies the personal site's web pages to its GitHub Pages origin.
 
 ## Database access
 
@@ -112,7 +118,7 @@ Mac — will time out. Two ways to run ad-hoc queries:
    droplet — the pattern is everywhere in this doc:
 
    ```bash
-   ssh slow-claude-core 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python -c "
+   ssh -i ~/.ssh/crm-worker root@104.236.71.200 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python -c "
    import os, psycopg
    with psycopg.connect(os.environ[\"DATABASE_URL\"]) as conn, conn.cursor() as cur:
        cur.execute(\"SELECT count(*) FROM substack_posts\")
@@ -124,7 +130,7 @@ Mac — will time out. Two ways to run ad-hoc queries:
 
    ```bash
    # DB host is in `DATABASE_URL` on the droplet — read it once, then:
-   ssh -N -L 25060:<db-host-from-DATABASE_URL>:25060 slow-claude-core
+   ssh -i ~/.ssh/crm-worker -N -L 25060:<db-host-from-DATABASE_URL>:25060 root@104.236.71.200
    ```
 
    In another shell, point a client at `localhost:25060` with the password
@@ -132,7 +138,7 @@ Mac — will time out. Two ways to run ad-hoc queries:
 
 If a connection ever starts timing out from the droplet itself, check
 `db-cluster-get-firewall-rules` — the trusted-sources list should have a
-`droplet` entry with uuid `559033337`.
+`droplet` entry for crm-worker (ID `585476278`).
 
 ## Common operations
 
@@ -151,7 +157,7 @@ cd "/Users/yonirechtman/Claude Code/ask-yoni"
 git push origin main
 # Wait up to 12h for the next cron tick (17:00 or 03:00 UTC) to pull,
 # OR force immediate:
-ssh slow-claude-core 'cd /root/ask-yoni-local && git pull && systemctl restart ask-yoni'
+ssh -i ~/.ssh/crm-worker root@104.236.71.200 'cd /root/ask-yoni-local && git pull && systemctl restart ask-yoni'
 ```
 
 The sync cron picks up code changes via `git pull --ff-only origin main` in `sync-droplet.sh`, but it does **not** auto-restart the running uvicorn. After server-code (`app/`) changes, restart explicitly.
@@ -162,7 +168,7 @@ The sync cron picks up code changes via `git pull --ff-only origin main` in `syn
 
 ```bash
 # Most recent runs (one row per sync; 'ok' means no exceptions, even if 0 new posts)
-ssh slow-claude-core 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python -c "
+ssh -i ~/.ssh/crm-worker root@104.236.71.200 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python -c "
 import os, psycopg
 with psycopg.connect(os.environ[\"DATABASE_URL\"]) as conn, conn.cursor() as cur:
     cur.execute(\"SELECT started_at, finished_at, status, new_posts, note FROM substack_sync_runs ORDER BY started_at DESC LIMIT 10\")
@@ -175,7 +181,7 @@ If the most recent `finished_at` is more than ~14h old, the cron is broken.
 ### Re-classify / re-embed everything
 
 ```bash
-ssh slow-claude-core 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python scripts/split_sections.py'
+ssh -i ~/.ssh/crm-worker root@104.236.71.200 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python scripts/split_sections.py'
 ```
 
 This rewrites every row in `substack_sections` and `substack_chunks`. Idempotent. Use `ONLY_SLUG=<slug>` for one post, or `ONLY_MISSING=1` to fill gaps only.
@@ -186,7 +192,7 @@ This rewrites every row in `substack_sections` and `substack_chunks`. Idempotent
 2. Apply it from anywhere with DB access (Mac when whitelisted, droplet always):
 
    ```bash
-   ssh slow-claude-core 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python -c "
+   ssh -i ~/.ssh/crm-worker root@104.236.71.200 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python -c "
    import os, psycopg
    with psycopg.connect(os.environ[\"DATABASE_URL\"]) as conn, conn.cursor() as cur:
        cur.execute(open(\"migrations/NNN_description.sql\").read())
@@ -199,21 +205,21 @@ No migration tool — we apply manually and keep the SQL in the repo for the rec
 ### Watch logs
 
 ```bash
-ssh slow-claude-core 'tail -f /root/ask-yoni-local/logs/server.log'
-ssh slow-claude-core 'tail -f /root/ask-yoni-local/logs/sync-$(date -u +%Y-%m).log'
-ssh slow-claude-core 'journalctl -u ask-yoni -n 50 --no-pager'
+ssh -i ~/.ssh/crm-worker root@104.236.71.200 'tail -f /root/ask-yoni-local/logs/server.log'
+ssh -i ~/.ssh/crm-worker root@104.236.71.200 'tail -f /root/ask-yoni-local/logs/sync-$(date -u +%Y-%m).log'
+ssh -i ~/.ssh/crm-worker root@104.236.71.200 'journalctl -u ask-yoni -n 50 --no-pager'
 ```
 
 ### Force RSS sync
 
 ```bash
-ssh slow-claude-core 'bash /root/ask-yoni-local/scripts/sync-droplet.sh'
+ssh -i ~/.ssh/crm-worker root@104.236.71.200 'bash /root/ask-yoni-local/scripts/sync-droplet.sh'
 ```
 
 ### Inspect a single post / section
 
 ```bash
-ssh slow-claude-core 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python -c "
+ssh -i ~/.ssh/crm-worker root@104.236.71.200 'cd /root/ask-yoni-local && set -a && source .env && set +a && .venv/bin/python -c "
 import os, psycopg
 with psycopg.connect(os.environ[\"DATABASE_URL\"]) as conn, conn.cursor() as cur:
     cur.execute(\"SELECT section_idx, kind, title, summary FROM substack_sections JOIN substack_posts USING (post_id) WHERE slug = %s ORDER BY section_idx\", (\"<slug>\",))
@@ -226,20 +232,20 @@ with psycopg.connect(os.environ[\"DATABASE_URL\"]) as conn, conn.cursor() as cur
 - **OpenAI embeddings**: ~$0.00002 per search query. Full backfill of the corpus (~500 chunks): ~$0.005.
 - **OpenAI gpt-4o-mini classifier**: ~$0.0005 per post. Full corpus pass (~155 posts): ~$0.10.
 - **DO droplet + Managed Postgres**: shared with other personal infra, no marginal cost attributable to ask-yoni.
-- **Domain**: yoni.fyi registered via Vercel (~$10/yr).
+- **Domains**: askyoni.fyi and yoni.fyi are registered and managed through Vercel.
 
 For a public service the only knob that matters is `search_99d` query volume. Rate-limited at nginx (60 req/min/IP, burst 20) — see `scripts/nginx-ratelimit-ask-yoni.conf`. At cap, worst-case spend is ~$0.001/IP/min on embeddings; negligible.
 
 ## Gotchas
 
 - **Python 3.12 required.** The system `python3` on macOS is 3.9, which the `mcp` package can't install on. Use `uv venv --python 3.12`.
-- **DB connection from Mac can be flaky** — Managed Postgres trusted-sources allowlist may not include all home IPs. Run admin queries from the droplet (`ssh slow-claude-core ...`) when local times out.
+- **DB connection from Mac can be flaky** — Managed Postgres trusted-sources allowlist may not include all home IPs. Run admin queries from the droplet (`ssh -i ~/.ssh/crm-worker root@104.236.71.200 ...`) when local times out.
 - **Substack RSS only returns the most recent 20 items.** For backfill we need the export zip. Day-to-day sync is fine since we publish weekly.
 - **post_id is mixed.** Initial backfill used Substack's numeric ID (e.g. `198776230`). RSS sync uses the slug as the post_id. Schema accepts both since `post_id` is TEXT. Always match by `slug` for cross-source identity.
 - **Section count varies wildly.** Some posts have 1 section, some have 8. The classifier may merge in edge cases; check section counts after rerunning `split_sections.py`.
 - **`app/server.py` changes need `systemctl restart ask-yoni`.** Script changes (in `scripts/`) auto-take-effect on next cron tick because cron re-invokes the script fresh.
 - **Cron runs twice a day.** Yoni publishes once a week (Friday mornings ET / ~15 UTC). The 17:00 UTC tick is the primary catch; the 03:00 UTC tick the next morning is the backup. Don't bother making it more aggressive — the marginal latency on a weekly cadence isn't worth the noise.
-- **My IP got fail2banned once.** Rapid SSH disconnect-and-reconnect cycles (from killing a hung remote process) tripped fail2ban on the droplet. If `ssh slow-claude-core` starts returning `Permission denied` out of nowhere with no key/config changes, wait ~10 min for the ban to expire — or, with droplet console access, run `fail2ban-client unban <ip>`.
+- **My IP got fail2banned once.** Rapid SSH disconnect-and-reconnect cycles (from killing a hung remote process) tripped fail2ban on the droplet. If `ssh -i ~/.ssh/crm-worker root@104.236.71.200` starts returning `Permission denied` out of nowhere with no key/config changes, wait ~10 min for the ban to expire — or, with droplet console access, run `fail2ban-client unban <ip>`.
 
 ## Useful references
 

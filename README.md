@@ -9,10 +9,9 @@ you find the right idea instead of the whole post.
 
 ## Use it
 
-Don't open the URL in a browser — it's an MCP endpoint, not a web page.
-Add it as a custom connector in your AI client instead:
+Add this URL as a custom connector in your AI client:
 
-    https://yoni.fyi/mcp
+    https://askyoni.fyi/mcp
 
 **Claude.ai (web or desktop):** Settings → Connectors → Add custom
 connector. Paste the URL.
@@ -20,15 +19,15 @@ connector. Paste the URL.
 **Claude Code:**
 
 ```bash
-claude mcp add --transport http ask-yoni https://yoni.fyi/mcp
+claude mcp add --transport http ask-yoni https://askyoni.fyi/mcp
 ```
 
 **Cursor:** Settings → MCP → Add new MCP server → HTTP transport, paste
 the URL.
 
-If you do hit `https://yoni.fyi/mcp` in a browser, you'll get a setup page
-with the same instructions and a copy button — the MCP protocol itself is
-unchanged.
+If you do hit `https://askyoni.fyi/mcp` in a browser, you'll get a setup page
+with the same instructions and a copy button. Existing installations using
+https://yoni.fyi/mcp continue to work without changing their configuration.
 
 It exposes four tools:
 
@@ -61,7 +60,7 @@ Substack RSS ──► Markdown ──► substack_posts ──┐
                                                  MCP server (FastMCP, Streamable HTTP)
                                                        │
                                                        ▼
-                                                 https://yoni.fyi/mcp
+                                                 https://askyoni.fyi/mcp
 ```
 
 - **Storage:** DigitalOcean Managed Postgres with `pgvector`. Tables: `substack_posts` → `substack_sections` → `substack_chunks`. Sections classified as `meta` (link lists, sign-offs, unrelated promos) are filtered from search by default.
@@ -93,5 +92,6 @@ EOF
 
 ## Source
 
+- Personal site: <https://yoni.fyi/>
 - Newsletter: <https://99d.substack.com>
 - Repo: <https://github.com/yrechtman/ask-yoni>

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>ask-yoni — MCP server for 99% Derisible</title>
+  <link rel="canonical" href="https://askyoni.fyi/mcp">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Public Model Context Protocol server for semantic search over Yoni Rechtman's newsletter 99% Derisible.">
   <style>
@@ -97,12 +98,12 @@
   <p class="lede">A public MCP server for semantic search over <a href="https://99d.substack.com">99% Derisible</a>, Yoni Rechtman's newsletter on startups and investing.</p>
 
   <div class="notice">
-    <strong>You aren't supposed to open this URL in a browser.</strong> It's a Model Context Protocol endpoint — add it to your AI client as a connector and ask questions about Yoni's writing through that.
+    Add the URL below to an AI client as a Model Context Protocol connector to ask questions about Yoni’s writing.
   </div>
 
   <h2>The URL</h2>
   <div class="url-box">
-    <code id="mcp-url">https://yoni.fyi/mcp</code>
+    <code id="mcp-url">https://askyoni.fyi/mcp</code>
     <button id="copy-btn" type="button">copy</button>
   </div>
 
@@ -115,7 +116,7 @@
 
   <div class="client">
     <div class="client-name">Claude Code</div>
-<pre>claude mcp add --transport http ask-yoni https://yoni.fyi/mcp</pre>
+<pre>claude mcp add --transport http ask-yoni https://askyoni.fyi/mcp</pre>
   </div>
 
   <div class="client">
