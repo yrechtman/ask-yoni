@@ -106,7 +106,7 @@ The DB lives in a shared Managed Postgres cluster I run for other personal infra
 
 Both `askyoni.fyi/mcp` and `yoni.fyi/mcp` proxy to the same running MCP service. Keep the legacy route direct so existing sessions and installations can use it without following a redirect. The browser setup page advertises `https://askyoni.fyi/mcp`.
 
-Install the two virtual host files from `scripts/` in `/etc/nginx/sites-available/` and link them from `sites-enabled/`. Install `nginx-ask-yoni-mcp.conf` as `/etc/nginx/snippets/ask-yoni-mcp.conf`. Existing certificates are managed by Certbot with the HTTP webroot `/var/www/html`. Run `nginx -t` before reloading. The legacy host proxies the personal site's web pages to its GitHub Pages origin.
+Install the two virtual host files from `scripts/` in `/etc/nginx/sites-available/` and link them from `sites-enabled/`. Install `nginx-ask-yoni-mcp.conf` as `/etc/nginx/snippets/ask-yoni-mcp.conf`. Existing certificates are managed by Certbot with the HTTP webroot `/var/www/html`. Install `scripts/certbot-reload-nginx.sh` in `/etc/letsencrypt/renewal-hooks/deploy/` as an executable so nginx loads each renewed certificate. Run `nginx -t` before reloading. The legacy host proxies the personal site's web pages to its GitHub Pages origin.
 
 ## Database access
 
